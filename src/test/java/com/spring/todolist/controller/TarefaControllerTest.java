@@ -60,7 +60,7 @@ class TarefaControllerTest {
 
     @Test
     void getTodasTarefas_DeveLimitarTamanhoDaPagina() throws Exception {
-        when(tarefaService.listarTodasTarefas(any())).thenReturn(Page.empty());
+        when(tarefaService.listarTodasTarefas(any())).thenReturn(Page.empty(PageRequest.of(0, 100)));
         mockMvc.perform(get("/api/tarefas").param("size", "500"))
                 .andExpect(status().isOk());
         verify(tarefaService).listarTodasTarefas(argThat(pageable -> pageable.getPageSize() == 100));
