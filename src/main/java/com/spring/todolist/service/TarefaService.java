@@ -13,6 +13,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
+
 @Service
 public class TarefaService {
 
@@ -28,7 +30,7 @@ public class TarefaService {
         return tarefaRepository.findAll(pageable).map(mapper::paraDTOResposta);
     }
 
-    @Cacheable(value = "tarefas", key = "#id")
+    @Cacheable(value = "tarefas", key = "#id", unless = "#result.statusCode.value() == 404")
     public ResponseEntity<TarefaRespostaDto> buscarTarefaPorId(Long id) {
         return tarefaRepository.findById(id)
                 .map(tarefa -> ResponseEntity.ok(mapper.paraDTOResposta(tarefa)))
@@ -40,7 +42,7 @@ public class TarefaService {
         return mapper.paraDTOResposta(tarefaRepository.save(novaTarefa));
     }
 
-    @CachePut(value = "tarefas", key = "#id")
+    @CachePut(value = "tarefas", key = "#id", unless = "#result.statusCode.value() == 404")
     public ResponseEntity<TarefaRespostaDto> atualizarTarefa(Long id, TarefaRequisicaoDto tarefaInformacao) {
         return tarefaRepository.findById(id)
                 .map(tarefa -> {
@@ -55,11 +57,11 @@ public class TarefaService {
 
     @CacheEvict(value = "tarefas", key = "#id")
     public ResponseEntity<Object> removerTarefa(Long id) {
-        return tarefaRepository.findById(id)
-                .map(tarefa -> {
-                    tarefaRepository.delete(tarefa);
-                    return ResponseEntity.noContent().build();
-                })
-                .orElseGet(() -> ResponseEntity.notFound().build());
+        Optional<Tarefas> tarefa = tarefaRepository.findById(id);
+        if (tarefa.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        tarefaRepository.delete(tarefa.get());
+        return ResponseEntity.noContent().build();
     }
 }
