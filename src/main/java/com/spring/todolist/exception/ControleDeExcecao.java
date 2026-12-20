@@ -1,6 +1,7 @@
 package com.spring.todolist.exception;
 
-import org.springframework.http.HttpHeaders;
+import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -8,54 +9,46 @@ import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
 
-import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class ControleDeExcecao {
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Map<String, String>> MetodosEntradaInvalidaException(MethodArgumentNotValidException ex) {
-        Map<String, String> errors = ex.getBindingResult()
-                .getFieldErrors()
-                .stream()
+    public ResponseEntity<Map<String, String>> tratarEntradaInvalida(MethodArgumentNotValidException ex) {
+        Map<String, String> errors = ex.getBindingResult().getFieldErrors().stream()
                 .collect(Collectors.toMap(
                         error -> error.getField(),
                         error -> error.getDefaultMessage(),
-                        (msg1, msg2) -> msg1
-                ));
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);
+                        (first, ignored) -> first));
+        return ResponseEntity.badRequest().body(errors);
     }
 
     @ExceptionHandler(BindException.class)
-    public ResponseEntity<Map<String, String>> metodosValidacaoParametroException(BindException ex) {
-        Map<String, String> errors = ex.getFieldErrors()
-                .stream()
+    public ResponseEntity<Map<String, String>> tratarParametroInvalido(BindException ex) {
+        Map<String, String> errors = ex.getFieldErrors().stream()
                 .collect(Collectors.toMap(
                         error -> error.getField(),
                         error -> error.getDefaultMessage(),
-                        (msg1, msg2) -> msg1
-                ));
-
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errors);
+                        (first, ignored) -> first));
+        return ResponseEntity.badRequest().body(errors);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<Object> handleHttpMessageNotReadable(HttpMessageNotReadableException ex, WebRequest request) {
-
-        Map<String, Object> body = new HashMap<>();
-        body.put("error", "Requisição JSON malformada");
-
-        return new ResponseEntity<>(body, new HttpHeaders(), HttpStatus.BAD_REQUEST);
+    public ResponseEntity<Map<String, String>> tratarJsonInvalido(HttpMessageNotReadableException ex) {
+        return ResponseEntity.badRequest().body(Map.of("error", "Requisição JSON malformada"));
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<String> handleOutrasExceptions(Exception ex) {
+    public ResponseEntity<Map<String, String>> tratarErroInterno(Exception ex, HttpServletRequest request) {
+        String correlationId = (String) request.getAttribute(CorrelationIdFilter.CORRELATION_ID_ATTRIBUTE);
+        log.error("Erro não tratado. correlationId={}", correlationId, ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body("Erro inesperado: " + ex.getMessage());
+                .body(Map.of(
+                        "error", "Erro interno do servidor",
+                        "correlationId", correlationId == null ? "indisponivel" : correlationId));
     }
 }

@@ -5,83 +5,63 @@ import com.spring.todolist.dto.TarefaRespostaDto;
 import com.spring.todolist.mapper.TarefaMapper;
 import com.spring.todolist.model.Tarefas;
 import com.spring.todolist.repository.TarefaRepository;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Optional;
 
-@Slf4j
 @Service
 public class TarefaService {
 
-    @Autowired
-    private TarefaRepository tarefaRepository;
+    private final TarefaRepository tarefaRepository;
+    private final TarefaMapper mapper;
 
-    @Autowired
-    private TarefaMapper mapper;
-
-    public List<TarefaRespostaDto> listarTodasTarefas (){
-        log.info("Listando todas as tarefas");
-        List<Tarefas> ListaTarefas = tarefaRepository.findAll();
-        return mapper.toResponseList(ListaTarefas) ;
+    public TarefaService(TarefaRepository tarefaRepository, TarefaMapper mapper) {
+        this.tarefaRepository = tarefaRepository;
+        this.mapper = mapper;
     }
 
-    @Cacheable(value = "tarefas", key = "#id")
-    public ResponseEntity<Tarefas> buscarTarefaPorId(Long id){
-        Optional<Tarefas> tarefas = tarefaRepository.findById(id);
-        log.info("listando tarefa id: " + id);
-        return tarefas.map(ResponseEntity::ok).orElseGet(()->ResponseEntity.notFound().build());
+    public Page<TarefaRespostaDto> listarTodasTarefas(Pageable pageable) {
+        return tarefaRepository.findAll(pageable).map(mapper::paraDTOResposta);
     }
 
-    public TarefaRespostaDto cadastarNovaTarefa (TarefaRequisicaoDto tarefas){
-        Tarefas novaTarefa = mapper.paraTarefa(tarefas);
-        Tarefas tarefaSalva = tarefaRepository.save(novaTarefa);
-        log.info("Nova Tarefa adicinada");
-        return mapper.paraDTOResposta(tarefaSalva);
-
+    @Cacheable(value = "tarefas", key = "#id", unless = "#result.statusCode.value() == 404")
+    public ResponseEntity<TarefaRespostaDto> buscarTarefaPorId(Long id) {
+        return tarefaRepository.findById(id)
+                .map(tarefa -> ResponseEntity.ok(mapper.paraDTOResposta(tarefa)))
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
-    @CachePut(value = "tarefas", key = "#id")
-    public ResponseEntity<TarefaRespostaDto> atualizarTarefa(Long id, TarefaRequisicaoDto tarefaInformacao){
+    public TarefaRespostaDto cadastarNovaTarefa(TarefaRequisicaoDto tarefaRequisicao) {
+        Tarefas novaTarefa = mapper.paraTarefa(tarefaRequisicao);
+        return mapper.paraDTOResposta(tarefaRepository.save(novaTarefa));
+    }
 
-        Optional<Tarefas> tarefas = tarefaRepository.findById(id);
-        log.info("Buscando tarefa id: " + id );
-        if (tarefas.isPresent()){
-            Tarefas encontrado = tarefas.get();
-            encontrado.setTitulo(tarefaInformacao.titulo());
-            encontrado.setDescricao(tarefaInformacao.descricao());
-            encontrado.setCompleto(tarefaInformacao.completo());
-
-            Tarefas tarefaAtualizada = tarefaRepository.save(encontrado);
-            log.info("tarefas atualizada");
-            return ResponseEntity.ok(mapper.paraDTOResposta(tarefaAtualizada));
-
-        } else{
-            log.info("Tarefa não encontrada");
-            return  ResponseEntity.notFound().build();
-        }
-
+    @CachePut(value = "tarefas", key = "#id", unless = "#result.statusCode.value() == 404")
+    public ResponseEntity<TarefaRespostaDto> atualizarTarefa(Long id, TarefaRequisicaoDto tarefaInformacao) {
+        return tarefaRepository.findById(id)
+                .map(tarefa -> {
+                    tarefa.setTitulo(tarefaInformacao.titulo());
+                    tarefa.setDescricao(tarefaInformacao.descricao());
+                    tarefa.setCompleto(Boolean.TRUE.equals(tarefaInformacao.completo()));
+                    Tarefas tarefaAtualizada = tarefaRepository.save(tarefa);
+                    return ResponseEntity.ok(mapper.paraDTOResposta(tarefaAtualizada));
+                })
+                .orElseGet(() -> ResponseEntity.notFound().build());
     }
 
     @CacheEvict(value = "tarefas", key = "#id")
-    public ResponseEntity<Object> removerTarefa(Long id){
-        log.info("Buscando tarefa id: " + id );
-        Optional<Tarefas> tarefas = tarefaRepository.findById(id);
-
-        if (tarefas.isPresent()){
-            tarefaRepository.delete(tarefas.get());
-            log.info("tarefas removida com sucesso");
-            return ResponseEntity.noContent().build();
-        } else {
-            log.info("Tarefa não encontrada");
+    public ResponseEntity<Object> removerTarefa(Long id) {
+        Optional<Tarefas> tarefa = tarefaRepository.findById(id);
+        if (tarefa.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-
+        tarefaRepository.delete(tarefa.get());
+        return ResponseEntity.noContent().build();
     }
 }

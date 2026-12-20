@@ -1,79 +1,81 @@
 package com.spring.todolist.controller;
 
-
 import com.spring.todolist.dto.TarefaRequisicaoDto;
 import com.spring.todolist.dto.TarefaRespostaDto;
-import com.spring.todolist.model.Tarefas;
 import com.spring.todolist.service.TarefaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import jakarta.validation.Valid;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
+import java.util.Set;
 
-
-@Slf4j
 @RestController
-@RequestMapping("api/tarefas")
+@RequestMapping("/api/tarefas")
 public class TarefaController {
 
-    @Autowired
-    private TarefaService tarefaService;
+    private static final int DEFAULT_PAGE_SIZE = 20;
+    private static final int MAX_PAGE_SIZE = 100;
+    private static final Set<String> SORTABLE_FIELDS = Set.of("id", "titulo", "descricao", "completo");
+    private final TarefaService tarefaService;
 
-    @GetMapping
-    @Operation(description = "Endpoint responsável por listar todos as tarefas")
-    @ApiResponse(responseCode = "200", description = "Listagem bem sucedida")
-    @ApiResponse(responseCode = "500", description = "Erro interno")
-    public ResponseEntity<List<TarefaRespostaDto>> getTodasTarefas(){
-        log.info("Solicitação de Listagem de todas as tarefas recebida");
-        return  ResponseEntity.ok().body(tarefaService.listarTodasTarefas());
+    public TarefaController(TarefaService tarefaService) {
+        this.tarefaService = tarefaService;
     }
 
-    @GetMapping ("/{id}")
-    @Operation(description = "Endpoint responsável por listar tarefa por id")
-    @ApiResponse (responseCode = "200", description = "Listagem bem sucedida")
-    @ApiResponse(responseCode = "400", description = "Erro de Requisição")
-    @ApiResponse(responseCode = "404", description = "tarefa não encontrada")
-    @ApiResponse(responseCode = "500", description = "Erro interno")
-    public ResponseEntity<Tarefas> getTarefaById(@PathVariable Long id){
-        log.info("solicitação para listar tarefas por id recebida");
+    @GetMapping
+    @Operation(description = "Lista tarefas de forma paginada.")
+    @ApiResponse(responseCode = "200", description = "Listagem bem-sucedida")
+    public ResponseEntity<Page<TarefaRespostaDto>> getTodasTarefas(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "id,asc") String[] sort) {
+        int safePage = Math.max(page, 0);
+        int safeSize = size <= 0 ? DEFAULT_PAGE_SIZE : Math.min(size, MAX_PAGE_SIZE);
+        String requestedProperty = sort.length == 0 ? "id" : sort[0];
+        String property = SORTABLE_FIELDS.contains(requestedProperty) ? requestedProperty : "id";
+        Sort.Direction direction = sort.length > 1 && "desc".equalsIgnoreCase(sort[1])
+                ? Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(safePage, safeSize, Sort.by(direction, property));
+        return ResponseEntity.ok(tarefaService.listarTodasTarefas(pageable));
+    }
+
+    @GetMapping("/{id}")
+    @Operation(description = "Consulta uma tarefa pelo identificador.")
+    @ApiResponse(responseCode = "200", description = "Consulta bem-sucedida")
+    @ApiResponse(responseCode = "404", description = "Tarefa não encontrada")
+    public ResponseEntity<TarefaRespostaDto> getTarefaById(@PathVariable Long id) {
         return tarefaService.buscarTarefaPorId(id);
     }
 
     @PostMapping
-    @Operation(description = "Endpoint responsável por cadastrar novas tarefas")
-    @ApiResponse (responseCode = "201", description = "Cadastro bem sucedida")
-    @ApiResponse(responseCode = "400", description = "Erro de Requisição")
-    @ApiResponse(responseCode = "500", description = "Erro interno")
-    public  ResponseEntity<TarefaRespostaDto> criarTarefa (@Valid  @RequestBody TarefaRequisicaoDto tarefas){
-        log.info("solicitação para criar tarefas  recebida");
-        return  ResponseEntity.status(HttpStatus.CREATED).body(tarefaService.cadastarNovaTarefa(tarefas));
+    @Operation(description = "Cadastra uma nova tarefa.")
+    @ApiResponse(responseCode = "201", description = "Cadastro bem-sucedido")
+    @ApiResponse(responseCode = "400", description = "Dados inválidos")
+    public ResponseEntity<TarefaRespostaDto> criarTarefa(@Valid @RequestBody TarefaRequisicaoDto tarefa) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(tarefaService.cadastarNovaTarefa(tarefa));
     }
 
     @PutMapping("/{id}")
-    @Operation(description = "Endpoint responsável por Atualizar tarefa")
-    @ApiResponse (responseCode = "200", description = "Listagem bem sucedida")
-    @ApiResponse(responseCode = "400", description = "Erro de Requisição")
-    @ApiResponse(responseCode = "404", description = "tarefa não encontrada")
-    @ApiResponse(responseCode = "500", description = "Erro interno")
-    public ResponseEntity<TarefaRespostaDto> atualizarTarefa(@PathVariable Long id, @Valid @RequestBody TarefaRequisicaoDto tarefaInformacao){
-        log.info("solicitação para atualizar tarefas por id recebida ");
-        return tarefaService.atualizarTarefa(id,tarefaInformacao);
+    @Operation(description = "Atualiza uma tarefa existente.")
+    @ApiResponse(responseCode = "200", description = "Atualização bem-sucedida")
+    @ApiResponse(responseCode = "404", description = "Tarefa não encontrada")
+    public ResponseEntity<TarefaRespostaDto> atualizarTarefa(
+            @PathVariable Long id, @Valid @RequestBody TarefaRequisicaoDto tarefa) {
+        return tarefaService.atualizarTarefa(id, tarefa);
     }
 
     @DeleteMapping("/{id}")
-    @Operation(description = "Endpoint responsável por remover tarefa")
-    @ApiResponse (responseCode = "204", description = "remoção bem sucedida")
-    @ApiResponse(responseCode = "400", description = "Erro de Requisição")
-    @ApiResponse(responseCode = "404", description = "tarefa não encontrada")
-    @ApiResponse(responseCode = "500", description = "Erro interno")
-    public  ResponseEntity<Object> apagarTarefa(@PathVariable Long id){
-        log.info("solicitação para remover tarefa  recebida " );
-        return  tarefaService.removerTarefa(id);
+    @Operation(description = "Remove uma tarefa.")
+    @ApiResponse(responseCode = "204", description = "Remoção bem-sucedida")
+    @ApiResponse(responseCode = "404", description = "Tarefa não encontrada")
+    public ResponseEntity<Object> apagarTarefa(@PathVariable Long id) {
+        return tarefaService.removerTarefa(id);
     }
 }

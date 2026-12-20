@@ -1,4 +1,4 @@
-FROM openjdk:21-ea-1-jdk-slim
+FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
@@ -6,6 +6,4 @@ COPY target/todolist-0.0.1-SNAPSHOT.jar /app/todolist.jar
 
 EXPOSE 8080
 
-CMD ["java", "-jar", "/app/todolist.jar"]
-
-
+ENTRYPOINT ["java", "-jar", "/app/todolist.jar"]

@@ -1,43 +1,37 @@
 # TodoList API
 
-API REST desenvolvida com Java e Spring Boot para gerenciamento de tarefas, disponibilizando operações de CRUD e recursos complementares de cache, validação, tratamento de exceções, documentação e monitoramento.
+API REST desenvolvida com Java 21 e Spring Boot 3 para gerenciamento de tarefas, com operações CRUD, paginação, cache, validação, documentação e monitoramento restrito.
 
 ## Funcionalidades
 
-- Cadastro de tarefas
-- Listagem de tarefas
-- Consulta de tarefa por ID
-- Atualização de tarefa
-- Exclusão de tarefa
-- Validação dos dados de entrada
-- Tratamento global de exceções com `@RestControllerAdvice`
-- Cache local
-- Logging com `@Slf4j`
-- Documentação interativa com Swagger/OpenAPI
-- Monitoramento com Spring Boot Actuator
-- Testes automatizados com JUnit 5 e Mockito
-- Execução em container Docker
+- Cadastro, consulta, atualização e exclusão de tarefas.
+- Listagem paginada com ordenação e limite máximo de 100 itens por página.
+- Validação dos dados de entrada.
+- Respostas de erro interno sem exposição de mensagens técnicas.
+- Identificador de correlação por requisição (X-Correlation-ID).
+- Cache local para consulta, atualização e remoção.
+- Documentação interativa com Swagger/OpenAPI.
+- Endpoint de saúde restrito do Spring Boot Actuator.
+- Testes automatizados com JUnit 5 e Mockito.
+- Execução em container Docker.
 
 ## Tecnologias
 
-- Java 21+
-- Spring Boot
-- H2 Database
-- Swagger/OpenAPI
+- Java 21
+- Spring Boot 3.4.3
+- Maven 3.9.9 (Maven Wrapper)
+- Spring Data JPA e H2
+- Springdoc/OpenAPI
 - Spring Boot Actuator
-- Lombok
-- JUnit 5
-- Mockito
-- Docker
-- Maven
+- JUnit 5 e Mockito
+- Docker com Eclipse Temurin 21 JRE
 
 ## Requisitos
 
-- Java 21+
-- Maven
+- JDK 21
 - Docker (opcional)
 
-## Executando o projeto
+## Executando localmente
 
 Clone o repositório:
 
@@ -46,53 +40,56 @@ git clone https://github.com/bispobr/Spring-boot-todolist.git
 cd Spring-boot-todolist
 ```
 
-Execute a aplicação:
+Execute com o perfil padrão:
 
 ```bash
-mvn spring-boot:run
+./mvnw spring-boot:run
 ```
 
-A API estará disponível em:
+A API estará disponível em http://localhost:8080.
 
-```text
-http://localhost:8080
+O console H2 permanece desabilitado no perfil padrão. Para habilitá-lo explicitamente em desenvolvimento:
+
+```bash
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
+
+Console: http://localhost:8080/h2-console.
 
 ## Swagger / OpenAPI
 
-Com a aplicação em execução, acesse:
-
-```text
-http://localhost:8080/swagger-ui/index.html
-```
-
-A interface permite consultar e testar os endpoints disponíveis na API.
+Com a aplicação em execução, acesse http://localhost:8080/swagger-ui/index.html.
 
 ## Actuator
 
-Endpoint de saúde da aplicação:
+Somente o endpoint de saúde é exposto pela configuração padrão:
 
 ```text
-http://localhost:8080/actuator/health
+GET /actuator/health
 ```
 
-## API Endpoints
+Detalhes internos de saúde não são retornados publicamente.
 
-### Listar tarefas
+## API
+
+### Listar tarefas (paginado)
 
 ```http
-GET /api/tarefas
+GET /api/tarefas?page=0&size=20&sort=id,asc
 ```
 
-Retorna todas as tarefas cadastradas.
+Parâmetros:
+- page: índice da página, iniciado em zero (padrão: 0).
+- size: quantidade de itens por página (padrão: 20, máximo: 100).
+- sort: propriedade e direção da ordenação (padrão: id,asc).
 
-### Buscar tarefa por ID
+A resposta segue o formato de página do Spring Data, com content, totalElements, totalPages, number e size.
+
+### Buscar tarefa
 
 ```http
 GET /api/tarefas/{id}
 ```
-
-Retorna os dados da tarefa correspondente ao ID informado.
 
 ### Criar tarefa
 
@@ -100,8 +97,6 @@ Retorna os dados da tarefa correspondente ao ID informado.
 POST /api/tarefas
 Content-Type: application/json
 ```
-
-Exemplo:
 
 ```json
 {
@@ -111,28 +106,11 @@ Exemplo:
 }
 ```
 
-| Parâmetro | Tipo | Descrição |
-|---|---|---|
-| `titulo` | `String` | Título da tarefa. |
-| `descricao` | `String` | Descrição da tarefa. |
-| `completo` | `Boolean` | Indica se a tarefa foi concluída. |
-
 ### Atualizar tarefa
 
 ```http
 PUT /api/tarefas/{id}
 Content-Type: application/json
-```
-
-Exemplo:
-
-```json
-{
-  "id": 1,
-  "titulo": "Estudar Spring Boot",
-  "descricao": "Revisar testes e cache",
-  "completo": true
-}
 ```
 
 ### Excluir tarefa
@@ -141,65 +119,29 @@ Exemplo:
 DELETE /api/tarefas/{id}
 ```
 
-Exclui a tarefa correspondente ao ID informado.
+## Tratamento de erros e rastreabilidade
 
-## Cache
-
-A aplicação utiliza cache local para reduzir consultas repetidas aos dados das tarefas, conforme a implementação atual do serviço.
+Respostas HTTP 500 apresentam mensagem genérica e o campo correlationId. O mesmo identificador é enviado no cabeçalho X-Correlation-ID e registrado nos logs. Clientes podem enviar um identificador próprio com caracteres alfanuméricos, ponto, sublinhado ou hífen (até 64 caracteres); valores inválidos são substituídos por UUID.
 
 ## Testes
 
-Execute os testes automatizados com:
+Execute:
 
 ```bash
-mvn test
+./mvnw test
 ```
-
-Os testes utilizam JUnit 5 e Mockito.
 
 ## Docker
 
-Gere o pacote da aplicação:
+Gere o pacote:
 
 ```bash
-mvn clean package
+./mvnw clean package
 ```
 
-Gere a imagem:
+Construa e execute a imagem:
 
 ```bash
 docker build -t todolist .
-```
-
-Execute o container:
-
-```bash
 docker run -p 8080:8080 todolist
 ```
-
-## Fluxo simplificado
-
-```text
-Cliente
-   │
-   ▼
-API REST
-   │
-   ▼
-Validação
-   │
-   ▼
-Serviço
-   │
-   ├── Cache
-   │
-   ▼
-Persistência
-   │
-   ▼
-H2 Database
-```
-
-## Status
-
-Projeto desenvolvido para praticar a construção de APIs REST com Spring Boot, operações CRUD, cache, validação, tratamento de exceções, testes automatizados, documentação e monitoramento.

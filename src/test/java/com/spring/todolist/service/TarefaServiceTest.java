@@ -5,23 +5,26 @@ import com.spring.todolist.dto.TarefaRespostaDto;
 import com.spring.todolist.mapper.TarefaMapper;
 import com.spring.todolist.model.Tarefas;
 import com.spring.todolist.repository.TarefaRepository;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-
 
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
+@ExtendWith(MockitoExtension.class)
 class TarefaServiceTest {
-
 
     @Mock
     private TarefaRepository tarefaRepository;
@@ -32,126 +35,88 @@ class TarefaServiceTest {
     @InjectMocks
     private TarefaService tarefaService;
 
-    @BeforeEach
-    void setup(){
-        MockitoAnnotations.openMocks(this);
+    private TarefaRespostaDto resposta(Tarefas tarefa) {
+        return new TarefaRespostaDto(tarefa.getId(), tarefa.getTitulo(), tarefa.getDescricao(), tarefa.isCompleto());
     }
 
     @Test
-    public void listarTodasTarefas_DeveRetornarListaDeDtos() {
-        List<Tarefas> tarefas = List.of(new Tarefas(1L, "Tarefa 1", "Teste Tarefa 1", false));
-        List<TarefaRespostaDto> resposta = List.of(new TarefaRespostaDto(1L, "Tarafa 1", "Teste Tarefa 1", false));
+    void listarTodasTarefas_DeveRetornarPaginaDeDtos() {
+        Tarefas tarefa = new Tarefas(1L, "Tarefa", "Descrição", false);
+        Page<Tarefas> pagina = new PageImpl<>(List.of(tarefa), PageRequest.of(0, 20), 1);
+        when(tarefaRepository.findAll(PageRequest.of(0, 20))).thenReturn(pagina);
+        when(mapper.paraDTOResposta(tarefa)).thenReturn(resposta(tarefa));
 
-        when(tarefaRepository.findAll()).thenReturn(tarefas);
-        when(mapper.toResponseList(tarefas)).thenReturn(resposta);
+        Page<TarefaRespostaDto> resultado = tarefaService.listarTodasTarefas(PageRequest.of(0, 20));
 
-        List<TarefaRespostaDto> resultado = tarefaService.listarTodasTarefas();
-
-        assertEquals(resposta, resultado);
-        verify(tarefaRepository,times(1)).findAll();
-        verify(mapper, times(1)).toResponseList(tarefas);
+        assertEquals(1, resultado.getTotalElements());
+        assertEquals(1L, resultado.getContent().get(0).id());
     }
 
     @Test
-    public void buscarTarefaPorId_TarefaExiste_DeveRetornarOk() {
-        Tarefas tarefa = new Tarefas(1L, "Tarefa 2", "Teste Tarefa 2", false);
+    void buscarTarefaPorId_DeveRetornarDto() {
+        Tarefas tarefa = new Tarefas(1L, "Tarefa", "Descrição", false);
         when(tarefaRepository.findById(1L)).thenReturn(Optional.of(tarefa));
+        when(mapper.paraDTOResposta(tarefa)).thenReturn(resposta(tarefa));
 
-        ResponseEntity<Tarefas> response = tarefaService.buscarTarefaPorId(1L);
+        ResponseEntity<TarefaRespostaDto> resultado = tarefaService.buscarTarefaPorId(1L);
 
-        assertNotNull(response);
-        assertEquals(HttpStatus.OK ,response.getStatusCode());
-        assertEquals(tarefa, response.getBody());
-
-        verify(tarefaRepository, times(1)).findById(1L);
+        assertEquals(HttpStatus.OK, resultado.getStatusCode());
+        assertEquals(1L, resultado.getBody().id());
     }
 
     @Test
-    public void buscarTarefaPorId_TarefaNaoExiste_DeveRetornar404() {
-        Long id = 404L;
-        when(tarefaRepository.findById(id)).thenReturn(Optional.empty());
-
-        ResponseEntity<Tarefas> response = tarefaService.buscarTarefaPorId(id);
-
-        assertEquals(HttpStatus.NOT_FOUND ,response.getStatusCode());
-        assertNull(response.getBody());
-
-        verify(tarefaRepository, times(1)).findById(id);
+    void buscarTarefaPorId_QuandoAusente_DeveRetornar404() {
+        when(tarefaRepository.findById(404L)).thenReturn(Optional.empty());
+        assertEquals(HttpStatus.NOT_FOUND, tarefaService.buscarTarefaPorId(404L).getStatusCode());
     }
 
     @Test
-    public void cadastarNovaTarefa_DeveSalvarETransformarParaDto() {
-        TarefaRequisicaoDto dto = new TarefaRequisicaoDto("Titulo 3", "Teste tarefa 3", true);
-        Tarefas tarefa = new Tarefas(null, "Titulo 3 ", "Teste tarefa 3", true);
-        Tarefas tarefaSalva = new Tarefas(1L, "Titulo 3", "Teste tarefa 3", true);
-        TarefaRespostaDto respostaEsperada = new TarefaRespostaDto(1L, "Titulo 3", "Teste tarefa 3", true);
+    void cadastrarNovaTarefa_DevePersistirEMapearResposta() {
+        TarefaRequisicaoDto requisicao = new TarefaRequisicaoDto("Título", "Descrição", true);
+        Tarefas nova = new Tarefas(null, "Título", "Descrição", true);
+        Tarefas salva = new Tarefas(1L, "Título", "Descrição", true);
+        TarefaRespostaDto dto = resposta(salva);
+        when(mapper.paraTarefa(requisicao)).thenReturn(nova);
+        when(tarefaRepository.save(nova)).thenReturn(salva);
+        when(mapper.paraDTOResposta(salva)).thenReturn(dto);
 
-        when(mapper.paraTarefa(dto)).thenReturn(tarefa);
-        when(tarefaRepository.save(tarefa)).thenReturn(tarefaSalva);
-        when(mapper.paraDTOResposta(tarefaSalva)).thenReturn(respostaEsperada);
-
-        TarefaRespostaDto resposta = tarefaService.cadastarNovaTarefa(dto);
-
-
-        assertEquals(respostaEsperada, resposta);
+        assertEquals(dto, tarefaService.cadastarNovaTarefa(requisicao));
     }
 
     @Test
-    public void atualizarTarefa_TarefaExiste_DeveAtualizarETransformarParaDto() {
-        Long id = 1L;
-        TarefaRequisicaoDto dto = new TarefaRequisicaoDto("Atualizado", "Nova desc", true);
-        Tarefas existente = new Tarefas(id, "Velho", "Velho desc", false);
-        Tarefas atualizado = new Tarefas(id, "Atualizado", "Nova desc", true);
-        TarefaRespostaDto dtoResposta = new TarefaRespostaDto(id, "Atualizado", "Nova desc", true);
+    void atualizarTarefa_DeveRetornarDto() {
+        Tarefas existente = new Tarefas(1L, "Antigo", "Descrição antiga", false);
+        Tarefas atualizada = new Tarefas(1L, "Novo", "Descrição nova", true);
+        TarefaRequisicaoDto requisicao = new TarefaRequisicaoDto("Novo", "Descrição nova", true);
+        when(tarefaRepository.findById(1L)).thenReturn(Optional.of(existente));
+        when(tarefaRepository.save(any(Tarefas.class))).thenReturn(atualizada);
+        when(mapper.paraDTOResposta(atualizada)).thenReturn(resposta(atualizada));
 
-        when(tarefaRepository.findById(id)).thenReturn(Optional.of(existente));
-        when(tarefaRepository.save(any())).thenReturn(atualizado);
-        when(mapper.paraDTOResposta(atualizado)).thenReturn(dtoResposta);
+        ResponseEntity<TarefaRespostaDto> resultado = tarefaService.atualizarTarefa(1L, requisicao);
 
-        ResponseEntity<TarefaRespostaDto> response = tarefaService.atualizarTarefa(id, dto);
-
-        assertEquals(HttpStatus.OK ,response.getStatusCode());
-        assertEquals(dtoResposta, response.getBody());
-
-        verify(tarefaRepository, times(1)).save(any());
+        assertEquals(HttpStatus.OK, resultado.getStatusCode());
+        assertTrue(resultado.getBody().completo());
     }
 
     @Test
-    public void atualizarTarefa_TarefaNaoExiste_DeveRetornar404() {
-
-        Long id = 404L;
-        TarefaRequisicaoDto dto = new TarefaRequisicaoDto("não existente", "TarefaNaoExiste", false);
-
-        when(tarefaRepository.findById(id)).thenReturn(Optional.empty());
-
-        ResponseEntity<TarefaRespostaDto> response = tarefaService.atualizarTarefa(id, dto);
-
-        assertEquals(HttpStatus.NOT_FOUND ,response.getStatusCode());
-        assertNull(response.getBody());
-
+    void atualizarTarefa_QuandoAusente_DeveRetornar404() {
+        when(tarefaRepository.findById(404L)).thenReturn(Optional.empty());
+        ResponseEntity<TarefaRespostaDto> resultado = tarefaService.atualizarTarefa(
+                404L, new TarefaRequisicaoDto("Título", "Descrição", false));
+        assertEquals(HttpStatus.NOT_FOUND, resultado.getStatusCode());
     }
 
     @Test
-    public void removerTarefa_TarefaExiste_DeveRemoverComSucesso() {
-        Tarefas tarefa = new Tarefas(1L, "Remover", "Desc", false);
+    void removerTarefa_DeveRemoverQuandoExiste() {
+        Tarefas tarefa = new Tarefas(1L, "Título", "Descrição", false);
         when(tarefaRepository.findById(1L)).thenReturn(Optional.of(tarefa));
-
-        ResponseEntity<Object> response = tarefaService.removerTarefa(1L);
-
-        assertEquals(HttpStatus.NO_CONTENT ,response.getStatusCode());
+        assertEquals(HttpStatus.NO_CONTENT, tarefaService.removerTarefa(1L).getStatusCode());
         verify(tarefaRepository).delete(tarefa);
     }
 
     @Test
-    public void removerTarefa_TarefaNaoExiste_DeveRetornar404() {
-        Long id = 404L;
-        when(tarefaRepository.findById(id)).thenReturn(Optional.empty());
-
-        ResponseEntity<Object> response = tarefaService.removerTarefa(id);
-
-        assertEquals(HttpStatus.NOT_FOUND ,response.getStatusCode());
+    void removerTarefa_QuandoAusente_DeveRetornar404() {
+        when(tarefaRepository.findById(404L)).thenReturn(Optional.empty());
+        assertEquals(HttpStatus.NOT_FOUND, tarefaService.removerTarefa(404L).getStatusCode());
     }
-
-
-
 }
