@@ -39,7 +39,8 @@ class TodolistApplicationTests {
     void healthDevePermanecerDisponivelSemDetalhesInternos() throws Exception {
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
-                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().contentTypeCompatibleWith(
+                        MediaType.valueOf("application/vnd.spring-boot.actuator.v3+json")))
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.components").doesNotExist());
     }
