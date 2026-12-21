@@ -266,7 +266,3 @@ O container utiliza a configuração padrão da aplicação e, consequentemente,
 - Não há autenticação ou autorização de usuários implementada.
 - O cache é local à instância da aplicação e não representa armazenamento persistente.
 - O projeto tem finalidade demonstrativa e não deve ser considerado pronto para produção sem avaliação e implementação dos controles necessários ao ambiente de destino.
-
-## Licença
-
-Não há uma licença de distribuição especificada neste repositório.
